@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en" ng-app="smartTaskManager">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Task Manager</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body ng-controller="TaskController as vm">
+
+<!-- ═══════════════════════════════════════════════════════════
+     TOP NAV
+════════════════════════════════════════════════════════════ -->
+<nav class="top-nav">
+  <div class="top-nav-inner">
+    <div class="nav-brand">
+      <i class="fa-solid fa-list-check"></i>
+      <span>Smart Task Manager</span>
+    </div>
+    <div class="nav-tagline d-none d-md-block">Stay focused. Ship things.</div>
+    <div class="nav-actions">
+      <!-- Archive toggle -->
+      <button class="nav-btn" ng-click="vm.toggleArchivePanel()" title="Archived tasks">
+        <i class="fa-solid fa-box-archive"></i>
+        <span class="d-none d-sm-inline ms-1">Archive</span>
+        <span class="nav-badge" ng-show="vm.archived.length">{{ vm.archived.length }}</span>
+      </button>
+      <!-- Theme toggle -->
+      <button class="nav-btn theme-btn" ng-click="vm.toggleTheme()" title="Toggle dark mode">
+        <i class="fa-solid" ng-class="vm.theme === 'dark' ? 'fa-sun' : 'fa-moon'"></i>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MAIN CONTENT
+════════════════════════════════════════════════════════════ -->
+<main class="app-wrapper">
+
+  <!-- ── Stats row ──────────────────────────────────────────── -->
+  <div class="stats-row">
+    <div class="stat-card" ng-click="vm.setFilter('all')" ng-class="{'active': vm.filter==='all'}">
+      <span class="stat-num">{{ vm.tasks.length }}</span>
+      <span class="stat-label">Total</span>
+    </div>
+    <div class="stat-card success" ng-click="vm.setFilter('completed')" ng-class="{'active': vm.filter==='completed'}">
+      <span class="stat-num">{{ vm.completedCount() }}</span>
+      <span class="stat-label">Done</span>
+    </div>
+    <div class="stat-card warning" ng-click="vm.setFilter('pending')" ng-class="{'active': vm.filter==='pending'}">
+      <span class="stat-num">{{ vm.remainingCount() }}</span>
+      <span class="stat-label">Pending</span>
+    </div>
+    <div class="stat-card danger" ng-click="vm.setFilter('overdue')" ng-class="{'active': vm.filter==='overdue'}">
+      <span class="stat-num">{{ vm.overdueCount() }}</span>
+      <span class="stat-label">Overdue</span>
+    </div>
+    <div class="stat-card info" ng-click="vm.setFilter('today')" ng-class="{'active': vm.filter==='today'}">
+      <i class="fa-regular fa-calendar-check stat-icon"></i>
+      <span class="stat-label">Today</span>
+    </div>
+  </div>
+
+  <!-- ── Add task card ──────────────────────────────────────── -->
+  <div class="panel mb-4">
+    <div class="panel-header">
+      <i class="fa-solid fa-circle-plus me-2"></i>New Task
+    </div>
+    <div class="panel-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-5">
+          <label class="form-label">
+            <i class="fa-solid fa-pen-to-square me-1 text-muted"></i>Task title
+          </label>
+          <input
+            type="text"
+            class="form-control"
+            placeholder="What needs to be done?"
+            ng-model="vm.newTask.text"
+            ng-keyup="$event.keyCode === 13 && vm.addTask()"
+            maxlength="200"
+          />
+          <div class="validation-msg" ng-show="vm.showValidation && !vm.newTask.text">
+            <i class="fa-solid fa-circle-exclamation me-1"></i>Task title cannot be empty.
+          </div>
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label">
+            <i class="fa-solid fa-flag me-1 text-muted"></i>Priority
+          </label>
+          <select class="form-select" ng-model="vm.newTask.priority">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label">
+            <i class="fa-regular fa-calendar me-1 text-muted"></i>Due date
+          </label>
+          <input type="date" class="form-control" ng-model="vm.newTask.dueDate" />
+        </div>
+        <div class="col-12 col-md-2">
+          <button class="btn btn-primary w-100 add-btn" ng-click="vm.addTask()">
+            <i class="fa-solid fa-plus me-1"></i>Add
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Toolbar: search / sort / filter ───────────────────── -->
+  <div class="panel mb-3">
+    <div class="panel-body py-2">
+      <div class="row g-2 align-items-center">
+        <div class="col-12 col-md-4">
+          <div class="search-wrap">
+            <i class="fa-solid fa-magnifying-glass search-icon"></i>
+            <input
+              type="text"
+              class="form-control search-input"
+              placeholder="Search title or notes…"
+              ng-model="vm.searchQuery"
+            />
+          </div>
+        </div>
+        <div class="col-6 col-md-2">
+          <select class="form-select form-select-sm" ng-model="vm.sortBy">
+            <option value="">Sort…</option>
+            <option value="dueDate">Due date</option>
+            <option value="priority">Priority</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <select class="form-select form-select-sm" ng-model="vm.priorityFilter">
+            <option value="">All priorities</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-4 d-flex justify-content-md-end gap-1 flex-wrap">
+          <button class="filter-pill" ng-class="{'active':vm.filter==='all'}"       ng-click="vm.setFilter('all')">All</button>
+          <button class="filter-pill" ng-class="{'active':vm.filter==='pending'}"   ng-click="vm.setFilter('pending')">Pending</button>
+          <button class="filter-pill" ng-class="{'active':vm.filter==='completed'}" ng-click="vm.setFilter('completed')">Done</button>
+          <button class="filter-pill danger" ng-class="{'active':vm.filter==='overdue'}"  ng-click="vm.setFilter('overdue')">Overdue</button>
+          <button class="filter-pill info"   ng-class="{'active':vm.filter==='today'}"    ng-click="vm.setFilter('today')">Today</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Task list ──────────────────────────────────────────── -->
+  <div class="task-list">
+
+    <!-- Empty state -->
+    <div class="empty-state" ng-show="vm.filteredTasks().length === 0">
+      <i class="fa-regular fa-face-smile-beam"></i>
+      <p>No tasks match this view.</p>
+      <span>Try a different filter or add a new task above.</span>
+    </div>
+
+    <!-- Task card -->
+    <div
+      class="task-card"
+      ng-repeat="task in vm.filteredTasks() track by task.id"
+      ng-class="{
+        'is-completed': task.completed,
+        'is-overdue':   vm.isOverdue(task),
+        'is-today':     vm.isDueToday(task),
+        'is-expanded':  task.expanded
+      }"
+      stm-draggable="{{ task.id }}"
+      stm-dropzone="{{ task.id }}"
+      on-drop="vm.reorderTask(draggedId, targetId)"
+    >
+      <!-- ── Card header row ─────────────────────────────────── -->
+      <div class="task-header">
+
+        <!-- Checkbox -->
+        <input
+          type="checkbox"
+          class="task-check"
+          ng-model="task.completed"
+          ng-change="vm.saveTasks()"
+          title="Toggle complete"
+        />
+
+        <!-- Title / inline edit -->
+        <div class="task-title-wrap">
+          <span
+            class="task-title"
+            ng-show="!task.editing"
+            ng-click="vm.startEdit(task)"
+            title="Click to edit"
+          >{{ task.text }}</span>
+          <input
+            type="text"
+            class="form-control form-control-sm edit-input"
+            ng-show="task.editing"
+            ng-model="task.editText"
+            ng-blur="vm.saveEdit(task)"
+            ng-keyup="$event.keyCode===13 && vm.saveEdit(task); $event.keyCode===27 && vm.cancelEdit(task)"
+            auto-focus="task.editing"
+          />
+
+          <!-- Meta row -->
+          <div class="task-meta">
+            <span class="priority-badge p-{{ task.priority }}">
+              <i class="fa-solid fa-flag me-1"></i>{{ task.priority }}
+            </span>
+            <span class="meta-date" ng-show="task.dueDate">
+              <i class="fa-regular fa-calendar me-1"></i>{{ task.dueDate }}
+            </span>
+            <span class="meta-overdue" ng-show="vm.isOverdue(task)">
+              <i class="fa-solid fa-triangle-exclamation me-1"></i>Overdue
+            </span>
+            <span class="meta-today" ng-show="vm.isDueToday(task)">
+              <i class="fa-regular fa-clock me-1"></i>Due today
+            </span>
+            <!-- Subtask progress pill -->
+            <span class="meta-progress" ng-show="vm.subtaskProgress(task)">
+              <i class="fa-solid fa-bars-progress me-1"></i>
+              {{ vm.subtaskProgress(task).done }}/{{ vm.subtaskProgress(task).total }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Quick actions -->
+        <div class="task-actions">
+          <button class="qa-btn" ng-click="vm.toggleExpand(task)"   title="Expand / collapse">
+            <i class="fa-solid" ng-class="task.expanded ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+          </button>
+          <button class="qa-btn" ng-click="vm.duplicateTask(task)"  title="Duplicate task">
+            <i class="fa-regular fa-copy"></i>
+          </button>
+          <button class="qa-btn" ng-click="vm.archiveTask(task)"    title="Archive task">
+            <i class="fa-solid fa-box-archive"></i>
+          </button>
+          <button class="qa-btn danger" ng-click="vm.deleteTask(task)" title="Delete task">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- ── Subtask progress bar ────────────────────────────── -->
+      <div class="subtask-bar-wrap" ng-show="vm.subtaskProgress(task)">
+        <div class="subtask-bar">
+          <div class="subtask-bar-fill" ng-style="{'width': vm.subtaskProgress(task).pct + '%'}"></div>
+        </div>
+        <span class="subtask-bar-label">{{ vm.subtaskProgress(task).pct }}%</span>
+      </div>
+
+      <!-- ── Expanded section ────────────────────────────────── -->
+      <div class="task-body" ng-show="task.expanded">
+
+        <!-- Notes -->
+        <div class="section-label"><i class="fa-regular fa-note-sticky me-1"></i>Notes</div>
+        <textarea
+          class="form-control notes-area"
+          rows="3"
+          placeholder="Add notes, links, or details…"
+          ng-model="task.notes"
+          ng-blur="vm.saveNotes(task)"
+        ></textarea>
+
+        <!-- Subtasks -->
+        <div class="section-label mt-3"><i class="fa-solid fa-list-ul me-1"></i>Subtasks</div>
+
+        <div class="subtask-list">
+          <div class="subtask-row" ng-repeat="sub in task.subtasks track by sub.id">
+            <input type="checkbox" class="subtask-check" ng-model="sub.done" ng-change="vm.saveTasks()" />
+            <span class="subtask-text" ng-class="{'done': sub.done}">{{ sub.text }}</span>
+            <button class="subtask-del" ng-click="vm.removeSubtask(task, sub)" title="Remove subtask">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Add subtask -->
+        <div class="add-subtask-row">
+          <input
+            type="text"
+            class="form-control form-control-sm"
+            placeholder="New subtask…"
+            ng-model="task._newSubtask"
+            ng-keyup="$event.keyCode===13 && vm.addSubtask(task)"
+          />
+          <button class="btn btn-sm btn-outline-primary ms-2" ng-click="vm.addSubtask(task)">
+            <i class="fa-solid fa-plus"></i>
+          </button>
+        </div>
+
+      </div><!-- /task-body -->
+    </div><!-- /task-card -->
+  </div><!-- /task-list -->
+
+  <!-- ── Footer actions ─────────────────────────────────────── -->
+  <div class="footer-actions" ng-show="vm.completedCount() > 0">
+    <button class="btn btn-sm btn-outline-secondary" ng-click="vm.clearCompleted()">
+      <i class="fa-solid fa-broom me-1"></i>Clear completed ({{ vm.completedCount() }})
+    </button>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       ARCHIVE PANEL
+  ════════════════════════════════════════════════════════════ -->
+  <div class="archive-panel" ng-show="vm.showArchive">
+    <div class="panel-header">
+      <i class="fa-solid fa-box-archive me-2"></i>Archived Tasks
+      <button class="btn btn-sm btn-outline-secondary ms-auto" ng-click="vm.toggleArchivePanel()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="empty-state small-empty" ng-show="vm.archived.length === 0">
+      <i class="fa-regular fa-folder-open"></i>
+      <p>No archived tasks.</p>
+    </div>
+
+    <div
+      class="task-card archived-card"
+      ng-repeat="task in vm.archived track by task.id"
+    >
+      <div class="task-header">
+        <div class="task-title-wrap">
+          <span class="task-title">{{ task.text }}</span>
+          <div class="task-meta">
+            <span class="priority-badge p-{{ task.priority }}">{{ task.priority }}</span>
+            <span class="meta-date" ng-show="task.dueDate">
+              <i class="fa-regular fa-calendar me-1"></i>{{ task.dueDate }}
+            </span>
+          </div>
+        </div>
+        <div class="task-actions">
+          <button class="qa-btn success" ng-click="vm.unarchiveTask(task)" title="Restore task">
+            <i class="fa-solid fa-rotate-left"></i>
+          </button>
+          <button class="qa-btn danger" ng-click="vm.deleteArchived(task)" title="Delete permanently">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main><!-- /app-wrapper -->
+
+<!-- Scripts -->
+<script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.3/angular.min.js"></script>
+<script src="app/app.module.js"></script>
+<script src="app/task.service.js"></script>
+<script src="app/app.controller.js"></script>
+</body>
+</html>
